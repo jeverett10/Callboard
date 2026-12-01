@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-01
+
+### Added
+- A "Serves with" dropdown on each volunteer lists everyone else alphabetically, so you can link people who always serve together (such as a husband and wife). Linked people appear as chips you can remove, and groups of three or more work too.
+- Auto-fill now places linked volunteers together. They go on the same shift in roles they're trained for, or the whole group sits that shift out.
+- The Schedule tab warns when a linked group is split, for example after placing one person by hand.
+- Project cards on the home page show the event dates, how many positions are still open (or "Fully staffed"), and flags for shifts that can't be fully staffed or groups that are split.
+- Projects can have optional event start and end dates, set from Edit on the home page or on the Setup tab. If you leave them blank, the dates are read from the shift titles.
+- Finished events move into a collapsed "Past events" section, and upcoming events are listed soonest first.
+- Each project card has Edit, Duplicate and Delete. Duplicate copies the shifts, positions and volunteers but clears availability and assignments, then opens the copy on the Setup tab.
+- The home page reminds you to save a backup if you never have, or if you've made changes since a backup that's a day or more old. It also shows when you last backed up.
+
+### Changed
+- Callboard now opens on the projects page when you open it fresh. Refreshing the page keeps you on the same project and tab.
+- The home page header has a larger logo and wordmark, a new tagline, and a divider line, and the New project button lines up with the logo.
+- A project's progress bar is amber until every position is filled.
+
 ## [0.1.8] - 2026-11-19
 
 ### Added

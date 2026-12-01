@@ -71,7 +71,13 @@ h2 { font-family: var(--serif); font-weight: 700; margin: 0; }
 .spacer { flex: 1; }
 
 /* home */
-.home-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; margin-bottom: 24px; }
+.home-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 14px 0 22px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
+.home-head { --wm: clamp(34px, 6vw, 48px); --mark: calc(var(--wm) * 1.35); --gap: 16px; }
+.home-head .brand { gap: var(--gap); }
+.home-head .brand svg { width: var(--mark); height: var(--mark); border-radius: 22%; box-shadow: 0 0 0 1px var(--line); }
+.home-head .toolbar { height: var(--mark); align-items: center; }
+.home-head .brand h1 { font-size: var(--wm); letter-spacing: -0.035em; line-height: 1; }
+.home-head .sub { margin: 6px 0 0 calc(var(--mark) + var(--gap)); font-size: 15px; }
 .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .pcard { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; cursor: pointer; display: block; width: 100%; }
 .pcard:hover { border-color: var(--pine); }
@@ -81,6 +87,18 @@ h2 { font-family: var(--serif); font-weight: 700; margin: 0; }
 .pcard .stats strong { display: block; font-size: 20px; color: var(--ink); font-family: var(--serif); }
 .pbar { height: 6px; background: var(--surface-2); border-radius: 99px; margin-top: 14px; overflow: hidden; }
 .pbar span { display: block; height: 100%; background: var(--pine); }
+.pbar span.low { background: var(--amber); }
+.pwrap { display: flex; flex-direction: column; gap: 6px; }
+.pactions { display: flex; gap: 2px; padding-left: 9px; }
+.pactions .btn { padding: 4px 9px; font-size: 13px; color: var(--ink-2); border-color: transparent; background: transparent; }
+.pactions .btn:hover { background: var(--surface-2); }
+.pactions .btn.danger { color: var(--berry); }
+.pstatus { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.pstatus .ok { color: var(--pine); font-weight: 600; }
+.pflag { background: var(--amber-soft); color: var(--ink); border-radius: 99px; padding: 2px 9px; font-size: 12px; }
+details.past { margin-top: 28px; }
+details.past summary { cursor: pointer; color: var(--ink-2); font-weight: 500; margin-bottom: 14px; }
+.alert.row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .empty { border: 1px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--ink-2); }
 
 /* project header */
@@ -465,7 +483,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
   };
 
   function newPerson(name) {
-    return { id: uid(), name: name || "", email: "", avail: {}, quals: {}, willing: null, prefs: ["", "", ""], partial: "", notes: "" };
+    return { id: uid(), name: name || "", email: "", avail: {}, quals: {}, willing: null, prefs: ["", "", ""], partial: "", notes: "", together: "" };
   }
   function makeProject(name, tplKey) {
     var t = TEMPLATES[tplKey].make();
@@ -520,6 +538,32 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
   function eligible(p, s, pos) { return !!(p.quals[pos.group] && p.avail[s.id]); }
   function akey(s, pos) { return s.id + "|" + pos.id; }
   function totalFor(P, pid) { var n = 0; Object.keys(P.assign).forEach(function (k) { if (P.assign[k] === pid) n++; }); return n; }
+  // People who share a "serves with" label are scheduled as one unit (both or neither).
+  function togetherClusters(P) {
+    var m = {}, order = [];
+    P.people.forEach(function (p) {
+      var label = (p.together || "").trim(), k = label.toLowerCase();
+      if (!k) return;
+      if (!m[k]) { m[k] = { label: label, people: [] }; order.push(k); }
+      m[k].people.push(p);
+    });
+    return order.map(function (k) { return m[k]; }).filter(function (g) { return g.people.length > 1; });
+  }
+  function groupKey(p) { return (p.together || "").trim().toLowerCase(); }
+  function partnersOf(P, p) {
+    var k = groupKey(p); if (!k) return [];
+    return P.people.filter(function (q) { return q.id !== p.id && groupKey(q) === k; });
+  }
+  function byName(a, b) { return (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }); }
+  function linkTogether(P, a, b) {
+    var label = (a.together || "").trim() || (b.together || "").trim() || "g" + uid();
+    a.together = label; b.together = label;
+  }
+  function unlinkTogether(P, b) {
+    var k = groupKey(b); b.together = "";
+    var left = P.people.filter(function (q) { return groupKey(q) === k; });
+    if (left.length === 1) left[0].together = "";   // a group of one means nothing
+  }
   function assignedIn(P, s) { var m = {}; neededPositions(P, s).forEach(function (pos) { var v = P.assign[akey(s, pos)]; if (v) m[pos.id] = v; }); return m; }
   function shiftTitle(s) { return s.day || "Shift"; }
   function shiftSub(s) { return [s.name, s.time].filter(Boolean).join(", "); }
@@ -544,15 +588,17 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
   async function saveFile(filename, data) {
     try {
       var dl = (typeof claude !== "undefined" && claude && claude.use) ? await claude.use("downloads") : null;
-      if (dl) { await dl.save({ filename: filename, data: data }); return; }
+      if (dl) { await dl.save({ filename: filename, data: data }); return true; }
       var blob = new Blob([data], { type: /\.json$/i.test(filename) ? "application/json" : "text/csv" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      return true;
     } catch (e) {
-      if (e && e.code === "declined") return;
+      if (e && e.code === "declined") return false;
       toast("Couldn’t save the file.");
+      return false;
     }
   }
   function csvEscape(v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
@@ -610,10 +656,47 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       return P.people.filter(function (p) { return p.avail[s.id]; }).length / need;
     }
     var before = Object.keys(P.assign).length;
+    var clusters = togetherClusters(P);
+    function cellCost(p, pos) {
+      var t = totals[p.id] + 1, rank = p.prefs.indexOf(pos.group);
+      var bonus = rank === 0 ? 30 : rank === 1 ? 20 : rank === 2 ? 10 : 0;
+      return -(1000 - t * t * 10 + bonus);
+    }
+    // Cheapest way to give each person in todo a different free position they are trained for, or null.
+    function bestFit(todo, free) {
+      var best = null, bestCost = Infinity;
+      (function go(i, taken, picks, c) {
+        if (i === todo.length) { if (c < bestCost) { bestCost = c; best = picks.slice(); } return; }
+        free.forEach(function (pos, j) {
+          if (taken[j] || !todo[i].quals[pos.group]) return;
+          taken[j] = true; picks.push(j);
+          go(i + 1, taken, picks, c + cellCost(todo[i], pos));
+          picks.pop(); delete taken[j];
+        });
+      })(0, {}, [], 0);
+      return best;
+    }
     P.shifts.slice().sort(function (a, b) { return scarcity(a) - scarcity(b); }).forEach(function (s) {
       var taken = assignedIn(P, s), used = {};
       Object.keys(taken).forEach(function (k) { used[taken[k]] = true; });
       var empty = neededPositions(P, s).filter(function (pos) { return !taken[pos.id]; });
+      // Groups first: place everyone in a group together, or keep them all out of this shift.
+      clusters.forEach(function (g) {
+        var todo = g.people.filter(function (p) { return !used[p.id]; });
+        if (!todo.length) return;
+        var can = empty.length >= todo.length && todo.every(function (p) {
+          return p.avail[s.id] && (p.willing == null || totals[p.id] < p.willing);
+        });
+        var fit = can ? bestFit(todo, empty) : null;
+        if (fit) {
+          var gone = {};
+          fit.forEach(function (j, i) {
+            P.assign[akey(s, empty[j])] = todo[i].id; totals[todo[i].id]++; gone[j] = true;
+          });
+          empty = empty.filter(function (_, j) { return !gone[j]; });
+        }
+        todo.forEach(function (p) { used[p.id] = true; });
+      });
       if (!empty.length) return;
       var people = P.people.filter(function (p) { return p.avail[s.id] && !used[p.id]; });
       var n = empty.length, m = people.length + n, a = [null];
@@ -625,9 +708,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
             var p = people[j - 1];
             if (!p.quals[pos.group] || (p.willing != null && totals[p.id] >= p.willing)) row.push(BIG);
             else {
-              var t = totals[p.id] + 1, rank = p.prefs.indexOf(pos.group);
-              var bonus = rank === 0 ? 30 : rank === 1 ? 20 : rank === 2 ? 10 : 0;
-              row.push(-(1000 - t * t * 10 + bonus));
+              row.push(cellCost(p, pos));
             }
           }
         }
@@ -656,20 +737,140 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.getElementById("modalBack")) closeModal(); });
 
   /* ================= home ================= */
+  /* ================= home page ================= */
+  var MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  var MONLABEL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var WDNUM = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  var pastOpen = false;
+
+  function parseISO(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  // Best guess at the event's dates from shift text like "Tuesday, December 22" or "July 13–17".
+  function inferDates(P) {
+    var now = new Date(), floor = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 45), starts = [], ends = [];
+    P.shifts.forEach(function (sh) {
+      var txt = ((sh.day || "") + " " + (sh.name || "")).toLowerCase();
+      var m = txt.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\b/);
+      if (!m) return;
+      var mo = MON3.indexOf(m[1]), d1 = parseInt(m[2], 10), d2 = m[3] ? parseInt(m[3], 10) : d1;
+      var w = txt.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues|tue|wed|thurs|thur|thu|fri|sat)\b/);
+      var wd = w ? WDNUM[w[1].slice(0, 3)] : null, pick = null;
+      for (var y = now.getFullYear() - 1; y <= now.getFullYear() + 2; y++) {
+        var c = new Date(y, mo, d1);
+        if (c.getMonth() !== mo) continue;
+        if (wd != null && c.getDay() !== wd) continue;
+        pick = y;
+        if (c >= floor) break;
+      }
+      if (pick == null) return;
+      var s0 = new Date(pick, mo, d1), e0 = d2 >= d1 ? new Date(pick, mo, d2) : s0;
+      starts.push(s0); ends.push(e0);
+    });
+    if (!starts.length) return null;
+    return { start: new Date(Math.min.apply(null, starts)), end: new Date(Math.max.apply(null, ends)) };
+  }
+  function projectDates(P) {
+    var a = parseISO(P.start), b = parseISO(P.end);
+    if (a || b) { a = a || b; b = b || a; return b < a ? { start: b, end: a } : { start: a, end: b }; }
+    return inferDates(P);
+  }
+  function fmtRange(r) {
+    if (!r) return "";
+    var a = r.start, b = r.end, ma = MONLABEL[a.getMonth()], mb = MONLABEL[b.getMonth()];
+    if (a.getTime() === b.getTime()) return ma + " " + a.getDate() + ", " + a.getFullYear();
+    if (a.getFullYear() !== b.getFullYear()) return ma + " " + a.getDate() + ", " + a.getFullYear() + " – " + mb + " " + b.getDate() + ", " + b.getFullYear();
+    if (a.getMonth() === b.getMonth()) return ma + " " + a.getDate() + "–" + b.getDate() + ", " + a.getFullYear();
+    return ma + " " + a.getDate() + " – " + mb + " " + b.getDate() + ", " + a.getFullYear();
+  }
+  function projectStats(P) {
+    var filled = 0, total = 0, short = 0, split = 0;
+    P.shifts.forEach(function (s) {
+      var need = neededPositions(P, s).length;
+      total += need; filled += Object.keys(assignedIn(P, s)).length;
+      if (P.people.length && maxFill(P, s) < need) short++;
+    });
+    togetherClusters(P).forEach(function (g) {
+      var broken = P.shifts.some(function (s) {
+        var m = assignedIn(P, s), ids = {}; Object.keys(m).forEach(function (k) { ids[m[k]] = true; });
+        var on = g.people.filter(function (p) { return ids[p.id]; }).length;
+        return on > 0 && on < g.people.length;
+      });
+      if (broken) split++;
+    });
+    return { filled: filled, total: total, open: total - filled, short: short, split: split };
+  }
+  function hashStr(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h + ":" + t.length; }
+  function dataHash() { return hashStr(JSON.stringify(store.projects)); }
+  function daysAgoText(ms) { var d = Math.floor((Date.now() - ms) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; }
+  function backupInfo() {
+    var hasData = store.projects.some(function (P) { return P.people.length || Object.keys(P.assign).length; });
+    var b = store.backup;
+    if (!b) return { warn: hasData, text: hasData ? "You haven’t saved a backup yet. Everything lives only in this browser, so clearing browser data would erase it." : "" };
+    if (b.hash === dataHash()) return { warn: false, text: "Last backup: " + daysAgoText(b.at) + ". No changes since." };
+    return { warn: Date.now() - b.at >= 86400000, text: "Last backup: " + daysAgoText(b.at) + ". Changes since then aren’t backed up." };
+  }
+  function doBackup() {
+    saveFile("callboard-backup.json", JSON.stringify(store, null, 2)).then(function (ok) {
+      if (!ok) return;
+      store.backup = { at: Date.now(), hash: dataHash() }; save();
+      if (!cur()) render();
+    });
+  }
+  function projectCard(P, r) {
+    var st = projectStats(P), pct = st.total ? Math.round(st.filled / st.total * 100) : 0, flags = [];
+    if (!P.people.length) flags.push("No volunteers yet");
+    else {
+      if (st.short) flags.push(st.short + (st.short > 1 ? " shifts" : " shift") + " can’t be fully staffed");
+      if (st.split) flags.push(st.split + (st.split > 1 ? " groups" : " group") + " split");
+    }
+    var status = !st.total ? "" : st.open === 0 ? '<span class="ok">Fully staffed</span>' : "<span>" + st.open + " open position" + (st.open > 1 ? "s" : "") + "</span>";
+    return '<div class="pwrap"><button class="pcard" data-open="' + P.id + '"><h2>' + esc(P.name) + '</h2><div class="kind">' + esc([P.kind, fmtRange(r)].filter(Boolean).join(" · ")) + "</div>" +
+      '<div class="stats"><div><strong>' + P.people.length + "</strong>volunteers</div><div><strong>" + P.shifts.length + "</strong>shifts</div><div><strong>" + st.filled + "/" + st.total + "</strong>filled</div></div>" +
+      '<div class="pbar"><span class="' + (st.total && pct >= 100 ? "" : "low") + '" style="width:' + pct + '%"></span></div>' +
+      '<div class="pstatus">' + status + flags.map(function (f) { return '<span class="pflag">' + esc(f) + "</span>"; }).join("") + "</div></button>" +
+      '<div class="pactions"><button class="btn" data-pedit="' + P.id + '">Edit</button><button class="btn" data-pdup="' + P.id + '">Duplicate</button><button class="btn danger" data-pdel="' + P.id + '">Delete</button></div></div>';
+  }
   function renderHome() {
-    var cards = store.projects.map(function (P) {
-      var filled = Object.keys(P.assign).length, total = neededTotal(P), pct = total ? Math.round(filled / total * 100) : 0;
-      return '<button class="pcard" data-open="' + P.id + '"><h2>' + esc(P.name) + '</h2><div class="kind">' + esc(P.kind) + "</div>" +
-        '<div class="stats"><div><strong>' + P.people.length + "</strong>volunteers</div><div><strong>" + P.shifts.length + "</strong>shifts</div><div><strong>" + filled + "/" + total + "</strong>filled</div></div>" +
-        '<div class="pbar"><span style="width:' + pct + '%"></span></div></button>';
-    }).join("");
+    var t0 = new Date(), today = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate());
+    var items = store.projects.map(function (P, i) { var r = projectDates(P); return { P: P, r: r, i: i, past: !!(r && r.end < today) }; });
+    var upcoming = items.filter(function (x) { return !x.past; }).sort(function (a, b) {
+      if (a.r && b.r) return (a.r.start - b.r.start) || (a.i - b.i);
+      if (a.r) return -1; if (b.r) return 1; return a.i - b.i;
+    });
+    var past = items.filter(function (x) { return x.past; }).sort(function (a, b) { return b.r.end - a.r.end; });
+    var cardsOf = function (list) { return list.map(function (x) { return projectCard(x.P, x.r); }).join(""); };
+    var info = backupInfo();
+    var warn = info.warn ? '<div class="alert row"><span>' + esc(info.text) + '</span><button class="btn" data-backup>Save backup</button></div>' : "";
     document.getElementById("app").innerHTML =
-      '<div class="home-head"><div><div class="brand">' + LOGO + '<h1>Callboard</h1></div><div class="sub">One project per event. Volunteers, shifts and positions live inside each one.</div></div>' +
-      '<div class="toolbar" style="margin:0"><button class="btn primary" id="newProject">New project</button></div></div>' +
-      (cards ? '<div class="projects">' + cards + "</div>" : '<div class="empty">No projects yet. Create one to get started.</div>') +
+      '<div class="home-head"><div><div class="brand">' + LOGO + '<h1>Callboard</h1></div><div class="sub">Volunteer scheduling for production teams</div></div>' +
+      '<div class="toolbar" style="margin:0"><button class="btn primary" id="newProject">New project</button></div></div>' + warn +
+      (upcoming.length ? '<div class="projects">' + cardsOf(upcoming) + "</div>" : (past.length ? "" : '<div class="empty">No projects yet. Create one to get started. Each project is one event, with its own volunteers, shifts and positions.</div>')) +
+      (past.length ? '<details class="past" id="pastBox"' + (pastOpen ? " open" : "") + "><summary>Past events (" + past.length + ')</summary><div class="projects">' + cardsOf(past) + "</div></details>" : "") +
       '<div class="toolbar" style="margin-top:28px"><button class="btn quiet" id="backupAll">Save backup of everything</button>' +
       '<label class="btn quiet" for="restoreFile" style="cursor:pointer">Restore backup</label><input type="file" id="restoreFile" accept="application/json,.json" hidden></div>' +
-      '<p class="hint">Data is stored in this browser. Save a backup before clearing browser data or switching computers.</p>';
+      '<p class="hint">Data is stored in this browser. Save a backup before clearing browser data or switching computers.' + (info.text && !info.warn ? " " + esc(info.text) : "") + "</p>";
+  }
+  function projectFormModal(mode, P) {
+    var dup = mode === "dup", found = inferDates(P);
+    openModal("<h2>" + (dup ? "Duplicate project" : "Edit project") + '</h2><p class="sub">' +
+      (dup ? "Copies the shifts, positions and volunteers (training, preferences and groups). Availability and assignments start empty, so import fresh form responses." : "Rename the project or set when it happens.") + "</p>" +
+      '<label class="field" style="margin-top:14px"><span>Project name</span><input class="txt" id="pfName" value="' + esc(dup ? P.name + " copy" : P.name) + '"></label>' +
+      '<label class="field"><span>Event starts (optional)</span><input type="date" class="txt" id="pfStart" value="' + esc(dup ? "" : P.start || "") + '"></label>' +
+      '<label class="field"><span>Event ends (optional)</span><input type="date" class="txt" id="pfEnd" value="' + esc(dup ? "" : P.end || "") + '"></label>' +
+      '<p class="hint">Dates put upcoming events first and move finished ones into Past events.' + (found ? " Leave them blank to use the shift dates (" + esc(fmtRange(found)) + ")." : " Leave them blank and the project stays in the main list.") + (dup ? " Shift titles are copied as-is, so update them on the Setup tab." : "") + "</p>" +
+      '<div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pfGo" data-mode="' + mode + '" data-pid="' + P.id + '">' + (dup ? "Duplicate" : "Save") + "</button></div>");
+    var el = document.getElementById("pfName"); if (el) { el.focus(); el.select(); }
+  }
+  function projectFormGo(btn) {
+    var src = store.projects.filter(function (x) { return x.id === btn.getAttribute("data-pid"); })[0];
+    if (!src) { closeModal(); return; }
+    var name = document.getElementById("pfName").value.trim(), st = document.getElementById("pfStart").value, en = document.getElementById("pfEnd").value;
+    if (!name) { toast("Give the project a name."); return; }
+    if (btn.getAttribute("data-mode") === "edit") { src.name = name; src.start = st; src.end = en; save(); closeModal(); render(); return; }
+    var snap = snapshot(), P = JSON.parse(JSON.stringify(src));
+    P.id = uid(); P.name = name; P.start = st; P.end = en; P.assign = {};
+    P.people.forEach(function (p) { p.avail = {}; p.willing = null; p.partial = ""; });
+    store.projects.push(P); store.current = P.id; tab = "setup"; save(); closeModal(); render();
+    toast("Duplicated as " + name + ". Update the shift dates here.", snap);
   }
   var npCsv = null;
   function newProjectModal() {
@@ -694,7 +895,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       P = makeProject(name, "blank");
       P.kind = src.kind;
       P.positions = JSON.parse(JSON.stringify(src.positions)).map(function (pos) { pos.need = {}; return pos; });
-      P.people = src.people.map(function (o) { var p = newPerson(o.name); p.email = o.email; p.quals = JSON.parse(JSON.stringify(o.quals)); p.prefs = o.prefs.slice(); p.notes = o.notes; return p; });
+      P.people = src.people.map(function (o) { var p = newPerson(o.name); p.email = o.email; p.quals = JSON.parse(JSON.stringify(o.quals)); p.prefs = o.prefs.slice(); p.notes = o.notes; p.together = o.together || ""; return p; });
     }
     var csvSrc = null;
     if (npCsv) {
@@ -727,6 +928,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
     document.getElementById("meterFill").style.width = pct + "%";
   }
   function renderTab() {
+    try { sessionStorage.setItem("callboard-tab", tab); } catch (e) { /* session storage unavailable */ }
     document.querySelectorAll("nav.tabs button").forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === tab)); });
     if (tab === "schedule") renderSchedule(); else if (tab === "volunteers") renderVolunteers(); else renderSetup();
     renderMeter();
@@ -755,6 +957,14 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       var pid = P.assign[akey(s, pos)]; if (pid) { var p = personById(P, pid); if (!p || !eligible(p, s, pos)) stale++; }
     }); });
     if (stale) out.push('<div class="alert"><b>' + stale + " assignment" + (stale > 1 ? "s" : "") + "</b> no longer match a volunteer’s qualifications or availability (highlighted below).</div>");
+    togetherClusters(P).forEach(function (g) {
+      P.shifts.forEach(function (s) {
+        var on = [], off = [], inShift = assignedIn(P, s), ids = {};
+        Object.keys(inShift).forEach(function (k) { ids[inShift[k]] = true; });
+        g.people.forEach(function (p) { (ids[p.id] ? on : off).push(p.name || "Unnamed"); });
+        if (on.length && off.length) out.push('<div class="alert"><b>' + esc(g.people.map(function (q) { return q.name || "Unnamed"; }).join(" & ")) + "</b> serve together but are split on " + esc(shiftTitle(s)) + (s.name ? ", " + esc(s.name.toLowerCase()) : "") + ": " + esc(on.join(", ")) + " is scheduled, " + esc(off.join(", ")) + " isn’t.</div>");
+      });
+    });
     var over = P.people.filter(function (p) { return p.willing != null && totalFor(P, p.id) > p.willing; });
     if (over.length) out.push('<div class="alert"><b>' + over.map(function (p) { return esc(p.name); }).join(", ") + "</b> " + (over.length > 1 ? "are" : "is") + " scheduled for more shifts than they said they’d serve.</div>");
     var el = document.getElementById("alerts"); if (el) el.innerHTML = out.join("");
@@ -809,6 +1019,20 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       '<div class="vols" id="vols"></div><p class="hint">You can also drop .eml files straight onto the page. Changes save automatically.</p>';
     renderVolList();
   }
+  function linkSelect(P, p) {
+    var mine = groupKey(p);
+    var opts = P.people.filter(function (q) {
+      if (q.id === p.id || !(q.name || "").trim()) return false;
+      var k = groupKey(q);
+      if (mine && k === mine) return false;      // already together
+      return !k || !mine;                        // skip people in a different group
+    }).sort(byName);
+    return '<select class="sel" data-link aria-label="Add someone who serves with ' + esc(p.name || "this volunteer") + '"><option value="">' + (mine ? "Add another…" : "Add a person…") + "</option>" +
+      opts.map(function (q) {
+        var w = partnersOf(P, q).map(function (x) { return x.name; }).filter(Boolean);
+        return '<option value="' + q.id + '">' + esc(q.name) + (w.length ? " (with " + esc(w.join(", ")) + ")" : "") + "</option>";
+      }).join("") + "</select>";
+  }
   function renderVolList() {
     var P = cur(), q = search.trim().toLowerCase();
     var list = P.people.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) !== -1; });
@@ -819,6 +1043,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
         '<div class="vol-line"><span class="lbl">Available</span><div class="chips amber">' + P.shifts.map(function (s) { return chipHtml('data-avail="' + s.id + '"', s.short || s.day, !!p.avail[s.id]); }).join("") + "</div></div>" +
         '<div class="vol-line"><span class="lbl">Trained</span><div class="chips">' + GROUPS.map(function (g) { return chipHtml('data-qual="' + g.id + '"', g.short, !!p.quals[g.id]); }).join("") + "</div></div>" +
         '<div class="vol-line"><span class="lbl">Prefers</span><div class="pair">' + [0, 1, 2].map(function (i) { return groupSelect('data-pref="' + i + '" aria-label="' + ORD[i] + ' choice"', p.prefs[i]); }).join("") + "</div></div>" +
+        '<div class="vol-line"><span class="lbl">Serves with</span><div class="chips">' + partnersOf(P, p).map(function (q) { return '<button type="button" class="chip" data-unlink="' + q.id + '" aria-label="Remove ' + esc(q.name || "Unnamed") + ' from this group">' + esc(q.name || "Unnamed") + " ×</button>"; }).join("") + linkSelect(P, p) + "</div></div>" +
         '<div class="vol-line"><span class="lbl">Notes</span><div class="pair"><input type="text" class="txt" data-f="notes" value="' + esc(p.notes) + '" placeholder="Notes" aria-label="Notes"><input type="text" class="txt" data-f="partial" value="' + esc(p.partial) + '" placeholder="Partial availability" aria-label="Partial availability"></div></div></article>';
     }).join("") || '<div class="empty">' + (P.people.length ? "No one matches that search." : "No volunteers yet. Import form responses or add someone by hand.") + "</div>";
   }
@@ -828,6 +1053,9 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
     var P = cur(), c = document.getElementById("content");
     c.innerHTML =
       '<div class="card"><h2>Project</h2><label class="field"><span>Name</span><input class="txt" data-proj="name" value="' + esc(P.name) + '"></label>' +
+      '<label class="field"><span>Event starts (optional)</span><input type="date" class="txt" data-proj="start" value="' + esc(P.start || "") + '"></label>' +
+      '<label class="field"><span>Event ends (optional)</span><input type="date" class="txt" data-proj="end" value="' + esc(P.end || "") + '"></label>' +
+      '<p class="hint" style="margin:0 0 14px">Dates order the projects page and move finished events into Past events. Leave blank to use the shift dates.</p>' +
       '<button class="btn danger" id="deleteProject">Delete project</button></div>' +
       '<div class="card"><h2>Shifts</h2><div class="srow shead"><span>Title</span><span>Details</span><span>Time</span><span>Chip label</span><span>Match form text</span><span></span></div>' +
       P.shifts.map(function (s) {
@@ -1081,8 +1309,24 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
     var open = t.closest("[data-open]");
     if (open) { store.current = open.getAttribute("data-open"); tab = "schedule"; save(); render(); return; }
     if (t.closest("#newProject")) { newProjectModal(); return; }
+    var pe = t.closest("[data-pedit]"), pdp = t.closest("[data-pdup]"), pdl = t.closest("[data-pdel]");
+    if (pe || pdp) {
+      var src0 = store.projects.filter(function (x) { return x.id === (pe || pdp).getAttribute(pe ? "data-pedit" : "data-pdup"); })[0];
+      if (src0) projectFormModal(pe ? "edit" : "dup", src0);
+      return;
+    }
+    if (pdl) {
+      if (pdl.getAttribute("data-sure") !== "1") {
+        pdl.setAttribute("data-sure", "1"); pdl.textContent = "Click again to delete";
+        setTimeout(function () { if (pdl.isConnected) { pdl.removeAttribute("data-sure"); pdl.textContent = "Delete"; } }, 4000);
+        return;
+      }
+      var snD = snapshot(), delId = pdl.getAttribute("data-pdel");
+      store.projects = store.projects.filter(function (x) { return x.id !== delId; });
+      save(); render(); toast("Deleted the project.", snD); return;
+    }
+    if (t.closest("#backupAll, [data-backup]")) { doBackup(); return; }
     if (t.closest("#backHome")) { store.current = null; save(); render(); return; }
-    if (t.closest("#backupAll")) { saveFile("callboard-backup.json", JSON.stringify(store, null, 2)); return; }
     var tb = t.closest("nav.tabs button");
     if (tb) { tab = tb.getAttribute("data-tab"); renderTab(); return; }
     if (!P) return;
@@ -1107,6 +1351,12 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       var av = t.closest("[data-avail]"), ql = t.closest("[data-qual]");
       if (av && p) { var sid = av.getAttribute("data-avail"); p.avail[sid] = !p.avail[sid]; av.setAttribute("aria-pressed", String(!!p.avail[sid])); save(); return; }
       if (ql && p) { var gid = ql.getAttribute("data-qual"); p.quals[gid] = !p.quals[gid]; ql.setAttribute("aria-pressed", String(!!p.quals[gid])); save(); return; }
+      var ul = t.closest("[data-unlink]");
+      if (ul && p) {
+        var other = personById(P, ul.getAttribute("data-unlink"));
+        if (other) { unlinkTogether(P, other); save(); renderVolList(); renderAlerts(); }
+        return;
+      }
       if (t.closest("[data-remove]") && p) {
         var sn = snapshot();
         P.people = P.people.filter(function (x) { return x.id !== p.id; });
@@ -1151,7 +1401,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
         try {
           var s = JSON.parse(txt);
           if (!s || !Array.isArray(s.projects)) throw new Error("bad");
-          var snap = snapshot(); store = s; store.current = null; save(); render(); toast("Backup restored.", snap);
+          var snap = snapshot(); store = s; store.current = null; store.backup = { at: Date.now(), hash: dataHash() }; save(); render(); toast("Backup restored.", snap);
         } catch (err) { toast("That file isn’t a scheduler backup."); }
       });
       t.value = ""; return;
@@ -1171,12 +1421,18 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
       if (f2 === "name") p.name = t.value.trim();
       else if (f2 === "notes") p.notes = t.value;
       else if (f2 === "partial") p.partial = t.value;
+      else if (t.hasAttribute("data-link")) {
+        var mate = personById(P, t.value);
+        if (mate) { linkTogether(P, p, mate); save(); renderVolList(); renderAlerts(); }
+        return;
+      }
       else if (f2 === "willing") p.willing = t.value === "" ? null : Math.max(0, parseInt(t.value, 10) || 0);
       else if (t.hasAttribute("data-pref")) p.prefs[parseInt(t.getAttribute("data-pref"), 10)] = t.value;
       save(); return;
     }
     var projName = t.getAttribute("data-proj");
     if (projName === "name") { P.name = t.value.trim() || P.name; save(); var h = document.querySelector("header.top h1"); if (h) h.textContent = P.name; return; }
+    if (projName === "start" || projName === "end") { P[projName] = t.value; save(); return; }
     var srow = t.closest("[data-sid]");
     if (srow && t.hasAttribute("data-sf")) {
       var sh = P.shifts.filter(function (x) { return x.id === srow.getAttribute("data-sid"); })[0];
@@ -1203,6 +1459,7 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
     var t = e.target;
     if (t.id === "modalBack" || t.closest("[data-close]")) { closeModal(); return; }
     if (t.closest("#npCreate")) { createProject(); return; }
+    if (t.closest("#pfGo")) { projectFormGo(t.closest("#pfGo")); return; }
     if (t.closest("#readPaste")) {
       var v = document.getElementById("pasteBox").value;
       if (!v.trim()) { toast("Paste an email first."); return; }
@@ -1265,7 +1522,15 @@ textarea.paste { width: 100%; min-height: 120px; padding: 10px; border: 1px soli
     if (txt) ingest([{ name: "Dropped text", text: txt }]);
   });
 
+  app.addEventListener("toggle", function (e) { if (e.target && e.target.id === "pastBox") pastOpen = e.target.open; }, true);
   store = loadStore();
+  // A fresh open (new tab or window) starts on the projects page; a refresh keeps you on the project and tab you were on.
+  var resumed = false;
+  try { resumed = sessionStorage.getItem("callboard-open") === "1"; sessionStorage.setItem("callboard-open", "1"); } catch (e) { /* session storage unavailable */ }
+  if (resumed && cur()) {
+    var savedTab = null; try { savedTab = sessionStorage.getItem("callboard-tab"); } catch (e) { /* ignore */ }
+    if (savedTab === "schedule" || savedTab === "volunteers" || savedTab === "setup") tab = savedTab;
+  } else store.current = null;
   render();
 })();
 </script>
