@@ -24,7 +24,9 @@ No build step, no server, no dependencies to install. Everything runs in the bro
 
 ## Run it
 
-Open `index.html` in a browser. That's it. or open 'https://jeverett10.github.io/Callboard/'
+Run 'online' with 'https://jeverett10.github.io/Callboard/'
+or
+Open `index.html` in a browser. That's it. 
 
 ## Host it on GitHub Pages
 
